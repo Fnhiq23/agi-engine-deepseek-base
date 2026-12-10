@@ -7,7 +7,31 @@
 
 App 的默认通道（Pollinations / AI Horde）是零 Key 公共通道，优点是开箱即用，缺点是**匿名限流、队列慢、无 SLA**。当你要长时间、稳定、连续地生成（例如整本书、批量任务），公共通道会被限流拖垮。
 
-本仓解决的就是这一件事：**在你自己的算力上跑一个 OpenAI 兼容的 DeepSeek 服务**，端点填进 App 的自定义通道池，成为永不掉线的稳定底座。
+本仓解决的就是这一件事：**提供一个 OpenAI 兼容的 DeepSeek 服务**，端点填进 App 的自定义通道池，成为稳定底座。
+
+## 两条部署路线（按你的资源选）
+
+| 路线 | 算力 | 成本 | 模型 | 上手 |
+|---|---|---|---|---|
+| **A. 免费云底座**（推荐，无 GPU） | 零，Cloudflare 免费层 | 免费，无需信用卡 | DeepSeek-R1-Distill-**32B**（云） | 3 分钟，一个 Worker |
+| **B. 自托管底座**（有 GPU） | 6–48 GB 显存 | 电费 | 7B/14B/32B 蒸馏版 | Docker 一条命令 |
+
+> **没有 GPU → 走路线 A**：`cloudflare/` 目录，用 Cloudflare Workers AI 免费层跑 32B，
+> 详见 [cloudflare/README.md](cloudflare/README.md)。这是我实测排查后唯一真正可行的免费 DeepSeek 路径。
+> 有 GPU 且要完全自控 → 走下面的路线 B。
+
+### 路线 A 快速开始（零 GPU，推荐）
+
+```bash
+cd cloudflare && chmod +x deploy.sh smoke-test.sh && ./deploy.sh
+```
+
+登录免费 Cloudflare 账号 → 得到一个带 CORS、藏鉴权的 OpenAI 兼容端点 →
+填进 App 通道池。完整说明见 [cloudflare/README.md](cloudflare/README.md)。
+
+---
+
+以下为**路线 B：自托管**（有 GPU 时）的说明。
 
 ## 三种硬件档位（按显存选）
 

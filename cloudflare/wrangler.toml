@@ -1,0 +1,18 @@
+# AGI Engine · DeepSeek 免费云底座
+# 用 Workers AI binding 直接跑 DeepSeek-R1-Distill-32B，无需管理 API Token。
+
+name = "agi-engine-deepseek-base"
+main = "worker.js"
+compatibility_date = "2025-06-01"
+
+# 关键：绑定 Workers AI，代码里用 env.AI.run(...) 调用，鉴权由 Cloudflare 自动处理。
+[ai]
+binding = "AI"
+
+[observability]
+enabled = true
+
+# 若想改用 REST 方式（例如绑定到别的账号），可设 Secret 而非 binding：
+#   npx wrangler secret put CF_ACCOUNT_ID
+#   npx wrangler secret put CF_API_TOKEN
+# 代码会自动检测 binding 优先、REST 兜底。
