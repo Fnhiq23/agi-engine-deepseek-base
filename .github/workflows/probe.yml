@@ -5,15 +5,19 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Kilo no-key DeepSeek test
+      - name: Verify new worker deployed
         run: |
-          EP="https://ai-gateway.kilo.ai/api/v1/chat/completions"
-          for M in "deepseek/deepseek-v4.1-flash-1017" "deepseek/deepseek-v3.2" "~deepseek/deepseek-flash-latest"; do
-            echo "===== MODEL $M ====="
-            curl -sS -m 60 -i -X POST "$EP" -H "Content-Type: application/json" \
-              -d "{\"model\":\"$M\",\"messages\":[{\"role\":\"user\",\"content\":\"1+1=? 用中文简短回答\"}],\"max_tokens\":128}" \
-              | grep -iE 'HTTP/|content-type:|"content"|"model"|"error"|"message"' | head -8
-            echo ""
-          done
-          echo "===== CORS ====="
-          curl -sS -m 30 -i -X OPTIONS "$EP" -H "Origin: https://fnhiq23.github.io" -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: content-type" | grep -iE 'HTTP/|access-control' | head -6
+          echo "===== NEW HEALTH ====="
+          curl -sS -m 30 "https://agi-engine-deepseek-base.gewu-quote.workers.dev/health"
+          echo ""
+          echo "===== REAL CHAT (which model?) ====="
+          curl -sS -m 60 -X POST "https://agi-engine-deepseek-base.gewu-quote.workers.dev/v1/chat/completions" \
+            -H "Content-Type: application/json" \
+            -d '{"model":"DeepSeek-V4.1-Flash-1017","messages":[{"role":"user","content":"1+1=? 中文简短回答"}],"max_tokens":128}' \
+            | head -c 800
+          echo ""
+          echo "===== X-Served-Model header ====="
+          curl -sS -m 60 -i -X POST "https://agi-engine-deepseek-base.gewu-quote.workers.dev/v1/chat/completions" \
+            -H "Content-Type: application/json" \
+            -d '{"messages":[{"role":"user","content":"hi"}],"max_tokens":16}' \
+            | grep -iE 'HTTP/|x-served-model' | head -5
