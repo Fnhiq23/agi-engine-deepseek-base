@@ -5,19 +5,15 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Verify new worker deployed
+      - name: Final E2E - exactly what App sends
         run: |
-          echo "===== NEW HEALTH ====="
-          curl -sS -m 30 "https://agi-engine-deepseek-base.gewu-quote.workers.dev/health"
-          echo ""
-          echo "===== REAL CHAT (which model?) ====="
-          curl -sS -m 60 -X POST "https://agi-engine-deepseek-base.gewu-quote.workers.dev/v1/chat/completions" \
+          echo "===== App-style POST to OVH (noStream, with max_tokens) ====="
+          curl -sS -m 90 -X POST "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions" \
             -H "Content-Type: application/json" \
-            -d '{"model":"DeepSeek-V4.1-Flash-1017","messages":[{"role":"user","content":"1+1=? 中文简短回答"}],"max_tokens":128}' \
-            | head -c 800
+            -d '{"model":"DeepSeek-V4.1-Flash-1017","messages":[{"role":"user","content":"用中文写一句关于春天的短句"}],"stream":false,"max_tokens":256}' \
+            | python3 -c "import sys,json; d=json.load(sys.stdin); m=d['choices'][0]['message']; print('content:',m.get('content')); print('reasoning:',str(m.get('reasoning',''))[:80]); print('model:',d.get('model')); print('finish:',d['choices'][0].get('finish_reason'))" 2>&1 | head -8
           echo ""
-          echo "===== X-Served-Model header ====="
-          curl -sS -m 60 -i -X POST "https://agi-engine-deepseek-base.gewu-quote.workers.dev/v1/chat/completions" \
-            -H "Content-Type: application/json" \
-            -d '{"messages":[{"role":"user","content":"hi"}],"max_tokens":16}' \
-            | grep -iE 'HTTP/|x-served-model' | head -5
+          echo "===== App-style CORS headers ====="
+          curl -sS -m 30 -i -X OPTIONS "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions" \
+            -H "Origin: https://fnhiq23.github.io" -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: content-type" \
+            | grep -iE 'HTTP/|access-control-allow-origin' | head -4
