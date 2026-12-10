@@ -1,0 +1,19 @@
+name: Probe DeepSeek Base
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: GitHub Models test with built-in GITHUB_TOKEN
+        env:
+          TOK: ${{ github.token }}
+        run: |
+          echo "===== CATALOG deepseek models ====="
+          curl -sS -m 30 "https://models.github.ai/catalog/models" -H "Authorization: Bearer $TOK" | head -c 300
+          echo ""
+          echo "===== CHAT DeepSeek-R1 ====="
+          curl -sS -m 60 -i -X POST "https://models.github.ai/inference/chat/completions" \
+            -H "Authorization: Bearer $TOK" -H "Content-Type: application/json" \
+            -d '{"model":"DeepSeek-R1","messages":[{"role":"user","content":"1+1=? 用中文简短回答"}],"max_tokens":200}' \
+            | grep -iE 'HTTP/|content-type:|"content"|"model"|"error"|"message"' | head -12
