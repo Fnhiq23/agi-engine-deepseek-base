@@ -1,0 +1,9 @@
+# 不提交模型权重、缓存与本地状态
+*.gguf
+*.safetensors
+models/
+.cache/
+__pycache__/
+*.pyc
+.env
+*.log
