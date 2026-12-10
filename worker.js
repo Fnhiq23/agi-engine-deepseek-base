@@ -1,22 +1,32 @@
 /**
  * AGI Engine · DeepSeek 免费云底座（Cloudflare Worker）
  * ------------------------------------------------------------------
- * 用 Cloudflare Workers AI 免费层跑 DeepSeek-R1-Distill-Qwen-32B，
- * 包装成 OpenAI 兼容 /v1/chat/completions，补 CORS、转发 SSE、藏鉴权。
- * 直接填进 AGI Engine App 的接力通道池作为「稳定输出底座」。
+ * 目标：给 AGI Engine App 提供一个「稳定、免费、真 DeepSeek」的保险底座。
  *
- * 免费：Cloudflare Workers AI 每天 10,000 Neurons（免费账户），无需信用卡/GPU。
- * 鉴权：优先用 AI binding（env.AI，部署时绑定，无需管理 API Token）；
- *       也可回退 REST（env.CF_ACCOUNT_ID + env.CF_API_TOKEN）。
- * 保护：可选 env.ACCESS_KEY，防止端点被公开白嫖额度。
+ * 通道策略（按顺序 tries）：
+ *   1) OVHcloud AI Endpoints —— 真正的 DeepSeek-V4.1-Flash-1017（推理模型），
+ *      免 key / 免注册 / OpenAI 兼容。服务端转发，绕过 CORS 与浏览器限制。
+ *      限制 2 req/min/IP，但 Worker 全球出口 IP 分散；限流(429)即降级。
+ *   2) Cloudflare Workers AI binding —— env.AI.run()，跑 llama-3.3-70b 兜底，
+ *      OVH 限流或不可用时无缝接管，保证"永不断"。免费每日 neurons。
+ *
+ * 对外保持 OpenAI /v1/chat/completions 兼容（含 SSE 流式），App 无需改动。
  * ------------------------------------------------------------------
  */
 
-// Workers AI 免费模型池（第一个为主）。均为官方免费层可用模型。
-const MODEL_POOL = [
-  '@cf/deepseek-ai/deepseek-r1-distill-qwen-32b',  // 主：DeepSeek R1 蒸馏 32B
-  '@cf/meta/llama-3.3-70b-instruct-fp8-fast',      // 兜底：R1 限流时切轻量高速模型
-  '@cf/qwen/qwen2.5-72b-instruct',                 // 再兜底
+// OVH 真 DeepSeek（首选）。更多免 key 模型见 /v1/models。
+const OVH = {
+  endpoint: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions',
+  models: [
+    'DeepSeek-V4.1-Flash-1017', // 真 DeepSeek，带 reasoning
+  ],
+};
+
+// Workers AI 兜底池（第一个为主）。
+const FALLBACK_POOL = [
+  '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+  '@cf/qwen/qwen2.5-72b-instruct',
+  '@cf/deepseek-ai/deepseek-r1-distill-qwen-32b',
 ];
 
 const CORS = {
@@ -32,6 +42,27 @@ const json = (obj, status = 200, extra = {}) =>
     headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS, ...extra },
   });
 
+function normalizeMessages(body) {
+  let messages = Array.isArray(body.messages) ? body.messages : [];
+  const system = messages.filter(m => m && m.role === 'system').slice(0, 1);
+  const rest = messages.filter(m => m && m.role !== 'system').slice(-20);
+  return [...system, ...rest];
+}
+
+/** 透传上游 OpenAI 兼容响应（非流解析、流直接转发 body） */
+async function passthroughOpenAI(r, servedModel, wantStream) {
+  if (wantStream && r.body) {
+    const h = new Headers(r.headers);
+    for (const [k, v] of Object.entries(CORS)) h.set(k, v);
+    h.set('Content-Type', 'text/event-stream');
+    h.set('X-Served-Model', servedModel);
+    h.set('X-Powered-By', 'agi-engine-deepseek-base');
+    return new Response(r.body, { status: 200, headers: h });
+  }
+  const data = await r.json();
+  return json(data, 200, { 'X-Served-Model': servedModel, 'X-Powered-By': 'agi-engine-deepseek-base' });
+}
+
 export default {
   async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') {
@@ -43,15 +74,16 @@ export default {
       return json({
         ok: true,
         service: 'agi-engine-deepseek-base',
-        provider: 'Cloudflare Workers AI (free tier)',
-        models: MODEL_POOL,
-        authMode: env.AI ? 'binding' : (env.CF_API_TOKEN ? 'rest' : 'none'),
-        note: 'OpenAI-compatible. Add to AGI Engine App relay channel pool.',
+        provider: 'OVH DeepSeek (primary) + Cloudflare Workers AI (fallback)',
+        primary: 'DeepSeek-V4.1-Flash-1017 (real DeepSeek, no key)',
+        models: [OVH.models[0], ...FALLBACK_POOL],
+        authMode: env.AI ? 'binding+ovh' : 'ovh',
+        note: 'OpenAI-compatible. Primary = real DeepSeek; auto-fallback to CF workers AI on rate limit.',
       });
     }
     if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
 
-    // 可选调用鉴权
+    // 可选调用鉴权（默认关闭，避免公开白嫖额度时可开启）
     if (env.ACCESS_KEY) {
       const provided = request.headers.get('X-API-Key') || '';
       const bearer = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
@@ -60,75 +92,84 @@ export default {
       }
     }
 
-    const hasBinding = !!env.AI;
-    const hasRest = !!(env.CF_ACCOUNT_ID && env.CF_API_TOKEN);
-    if (!hasBinding && !hasRest) {
-      return json({ error: '未配置鉴权：请在 wrangler 绑定 AI，或设置 CF_ACCOUNT_ID + CF_API_TOKEN。' }, 500);
-    }
-
     let body;
     try { body = await request.json(); }
     catch (e) { return json({ error: 'Invalid JSON body' }, 400); }
 
-    // 规范化：system + 最近 20 轮，裁剪长度
-    let messages = Array.isArray(body.messages) ? body.messages : [];
-    const system = messages.filter(m => m && m.role === 'system').slice(0, 1);
-    const rest = messages.filter(m => m && m.role !== 'system').slice(-20);
-    messages = [...system, ...rest];
+    const messages = normalizeMessages(body);
     const stream = !!body.stream;
-    const maxTokens = Math.min(Number(body.max_tokens) || 2048, 8192);
-
+    const maxTokens = Math.min(Number(body.max_tokens) || 4096, 16384);
+    const temperature = typeof body.temperature === 'number' ? body.temperature : 0.7;
     const wantModel = String(body.model || '').trim();
-    const models = MODEL_POOL.includes(wantModel)
-      ? [wantModel, ...MODEL_POOL.filter(m => m !== wantModel)]
-      : MODEL_POOL;
+    const lastErrs = [];
 
-    let lastErr = '';
-    for (const model of models) {
-      const params = {
-        messages,
-        stream,
-        max_tokens: maxTokens,
-        temperature: typeof body.temperature === 'number' ? body.temperature : 0.7,
-      };
+    // ---------- 通道 1：OVH 真 DeepSeek ----------
+    for (const dm of OVH.models) {
       try {
-        let aiResult;
-        if (hasBinding) {
-          aiResult = await env.AI.run(model, params);
-        } else {
-          const ep = `https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/ai/run/${model}`;
-          const r = await fetch(ep, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${env.CF_API_TOKEN}` },
-            body: JSON.stringify(params),
-          });
-          if (!r.ok) { lastErr = `${model} -> HTTP ${r.status}`; try { await r.body?.cancel(); } catch (_) {} continue; }
-          if (stream && r.body) {
-            const h = new Headers(r.headers);
-            for (const [k, v] of Object.entries(CORS)) h.set(k, v);
-            h.set('X-Served-Model', model); h.set('X-Powered-By', 'agi-engine-deepseek-base');
-            return new Response(r.body, { status: 200, headers: h });
-          }
-          aiResult = await r.json();
-          // REST 返回 {success,result:{response}}，统一成 {response}
-          if (aiResult && aiResult.result) aiResult = aiResult.result;
+        const r = await fetch(OVH.endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: dm,
+            messages,
+            stream,
+            max_tokens: maxTokens,
+            temperature,
+          }),
+        });
+        if (!r.ok) {
+          lastErrs.push(`ovh:${dm} -> HTTP ${r.status}`);
+          try { await r.body?.cancel(); } catch (_) {}
+          continue; // 限流/错误 -> 降级
         }
-
-        // binding 流式：返回的是 ReadableStream
-        if (stream && aiResult && typeof aiResult.pipeTo === 'function') {
-          const h = { ...CORS, 'Content-Type': 'text/event-stream', 'X-Served-Model': model, 'X-Powered-By': 'agi-engine-deepseek-base' };
-          return new Response(aiResult, { status: 200, headers: h });
-        }
-
-        // 非流式：把 Workers AI 原生 {response} 转成 OpenAI choices 结构
-        return json(toOpenAI(aiResult, model), 200, { 'X-Served-Model': model });
+        return await passthroughOpenAI(r, dm, stream);
       } catch (e) {
-        lastErr = `${model} -> ${String(e && e.message || e)}`;
-        // Neurons 用尽(429)/模型错误：换下一个
-        continue;
+        lastErrs.push(`ovh:${dm} -> ${String(e && e.message || e)}`);
+        // 网络错误 -> 降级
       }
     }
-    return json({ error: '所有模型均不可用（免费额度可能已用尽）', detail: lastErr }, 502);
+
+    // ---------- 通道 2：Cloudflare Workers AI 兜底 ----------
+    const hasBinding = !!env.AI;
+    const hasRest = !!(env.CF_ACCOUNT_ID && env.CF_API_TOKEN);
+    if (hasBinding || hasRest) {
+      // 如果请求指定了 AI 池里的模型则优先，否则用默认池
+      const models = FALLBACK_POOL.includes(wantModel)
+        ? [wantModel, ...FALLBACK_POOL.filter(m => m !== wantModel)]
+        : FALLBACK_POOL;
+      for (const model of models) {
+        const params = { messages, stream, max_tokens: maxTokens, temperature };
+        try {
+          let aiResult;
+          if (hasBinding) {
+            aiResult = await env.AI.run(model, params);
+          } else {
+            const ep = `https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/ai/run/${model}`;
+            const r = await fetch(ep, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${env.CF_API_TOKEN}` },
+              body: JSON.stringify(params),
+            });
+            if (!r.ok) { lastErrs.push(`${model} -> HTTP ${r.status}`); try { await r.body?.cancel(); } catch (_) {} continue; }
+            if (stream && r.body) {
+              return await passthroughOpenAI(r, model, true);
+            }
+            aiResult = await r.json();
+            if (aiResult && aiResult.result) aiResult = aiResult.result;
+          }
+          if (stream && aiResult && typeof aiResult.pipeTo === 'function') {
+            const h = { ...CORS, 'Content-Type': 'text/event-stream', 'X-Served-Model': model, 'X-Powered-By': 'agi-engine-deepseek-base' };
+            return new Response(aiResult, { status: 200, headers: h });
+          }
+          return json(toOpenAI(aiResult, model), 200, { 'X-Served-Model': model, 'X-Powered-By': 'agi-engine-deepseek-base' });
+        } catch (e) {
+          lastErrs.push(`${model} -> ${String(e && e.message || e)}`);
+          continue;
+        }
+      }
+    }
+
+    return json({ error: '所有通道均不可用', detail: lastErrs }, 502);
   },
 };
 
