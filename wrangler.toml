@@ -1,0 +1,11 @@
+# AGI Engine · DeepSeek 免费云底座
+# Workers AI binding 直接跑 DeepSeek-R1-Distill-32B，无需管理 API Token。
+
+name = "agi-engine-deepseek-base"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# 绑定 Workers AI：代码里用 env.AI.run(...)，鉴权由 Cloudflare 自动处理。
+[ai]
+binding = "AI"
