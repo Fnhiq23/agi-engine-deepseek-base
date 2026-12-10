@@ -5,14 +5,17 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Test OrcaRouter + UnoRouter free DeepSeek
+      - name: CORS check for key-based free DeepSeek gateways
         run: |
-          echo "===== OrcaRouter models ====="
-          curl -sS -m 30 "https://api.orcarouter.ai/v1/models" | python3 -c "import sys,json; d=json.load(sys.stdin); print([m.get('id') for m in d.get('data',[])])" 2>&1 | head -3
-          echo "===== OrcaRouter DeepSeek call (no key) ====="
-          curl -sS -m 60 -i -X POST "https://api.orcarouter.ai/v1/chat/completions" -H "Content-Type: application/json" -d '{"model":"DeepSeek-V4.1-Flash","messages":[{"role":"user","content":"1+1=? 中文简短"}],"max_tokens":128}' | grep -iE 'HTTP/|content-type:|"content"|"model"|"error"|"message"' | head -8
-          echo "===== OrcaRouter orcarouter/free call ====="
-          curl -sS -m 60 -X POST "https://api.orcarouter.ai/v1/chat/completions" -H "Content-Type: application/json" -d '{"model":"orcarouter/free","messages":[{"role":"user","content":"1+1=? 中文简短"}],"max_tokens":128}' | head -c 400
-          echo ""
-          echo "===== UnoRouter models (no key) ====="
-          curl -sS -m 30 "https://api.unorouter.com/v1/models" | head -c 300
+          for EP in \
+            "https://api.orcarouter.ai/v1/chat/completions" \
+            "https://api.unorouter.com/v1/chat/completions" \
+            "https://api.siliconflow.com/v1/chat/completions"; do
+            echo "===== $EP ====="
+            curl -sS -m 30 -i -X OPTIONS "$EP" \
+              -H "Origin: https://fnhiq23.github.io" \
+              -H "Access-Control-Request-Method: POST" \
+              -H "Access-Control-Request-Headers: content-type, authorization" \
+              | grep -iE 'HTTP/|access-control-allow-origin|access-control-allow-headers' | head -5
+            echo ""
+          done
