@@ -5,10 +5,17 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Real inference test (non-stream)
+      - name: Test each model directly via CF AI REST
         run: |
           U="https://agi-engine-deepseek-base.gewu-quote.workers.dev/v1/chat/completions"
-          echo "===== POST /v1/chat/completions (non-stream) ====="
-          curl -sS -m 90 -i -X POST "$U" \
-            -H "Content-Type: application/json" \
-            -d '{"model":"@cf/deepseek-ai/deepseek-r1-distill-qwen-32b","messages":[{"role":"user","content":"只回复两个字：收到"}],"max_tokens":64}' || echo "INFER_FAILED"
+          for M in \
+            "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b" \
+            "@cf/deepseek-ai/deepseek-r1-distill-llama-70b" \
+            "@cf/meta/llama-3.3-70b-instruct-fp8-fast" \
+            "@cf/qwen/qwen2.5-72b-instruct"; do
+            echo "===== MODEL $M ====="
+            curl -sS -m 90 -i -X POST "$U" -H "Content-Type: application/json" \
+              -d "{\"model\":\"$M\",\"messages\":[{\"role\":\"user\",\"content\":\"回复OK\"}],\"max_tokens\":32}" \
+              | grep -iE 'HTTP/|X-Served|"content"|"model"|"error"|detail' | head -6
+            echo ""
+          done
