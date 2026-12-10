@@ -5,15 +5,19 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: GitHub Models test with built-in GITHUB_TOKEN
-        env:
-          TOK: ${{ github.token }}
+      - name: Test no-key public DeepSeek endpoints
         run: |
-          echo "===== CATALOG deepseek models ====="
-          curl -sS -m 30 "https://models.github.ai/catalog/models" -H "Authorization: Bearer $TOK" | head -c 300
+          echo "===== 1. OVHcloud DeepSeek-V4.1-Flash ====="
+          curl -sS -m 60 -i -X POST "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions" \
+            -H "Content-Type: application/json" \
+            -d '{"model":"DeepSeek-V4.1-Flash-1017","messages":[{"role":"user","content":"1+1=? 用中文简短回答"}],"max_tokens":128}' \
+            | grep -iE 'HTTP/|content-type:|"content"|"model"|"error"|"message"' | head -10
           echo ""
-          echo "===== CHAT DeepSeek-R1 ====="
-          curl -sS -m 60 -i -X POST "https://models.github.ai/inference/chat/completions" \
-            -H "Authorization: Bearer $TOK" -H "Content-Type: application/json" \
-            -d '{"model":"DeepSeek-R1","messages":[{"role":"user","content":"1+1=? 用中文简短回答"}],"max_tokens":200}' \
-            | grep -iE 'HTTP/|content-type:|"content"|"model"|"error"|"message"' | head -12
+          echo "===== 1b. OVHcloud model list (deepseek) ====="
+          curl -sS -m 30 "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/models" | python3 -c "import sys,json; d=json.load(sys.stdin); print([m['id'] for m in d.get('data',[]) if 'deepseek' in m['id'].lower()])" 2>&1 | head -3
+          echo ""
+          echo "===== 2. Kilo gateway models (deepseek) ====="
+          curl -sS -m 30 "https://api.kilo.ai/api/gateway/models" | python3 -c "import sys,json; d=json.load(sys.stdin); ds=[m.get('id') for m in (d if isinstance(d,list) else d.get('data',[])) if 'deepseek' in str(m.get('id','')).lower()]; print(ds[:20])" 2>&1 | head -3
+          echo ""
+          echo "===== 3. Pollinations gen API models (deepseek) ====="
+          curl -sS -m 30 "https://gen.pollinations.ai/v1/models" | python3 -c "import sys,json; d=json.load(sys.stdin); print([m.get('id') for m in d if 'deepseek' in str(m.get('id','')).lower()])" 2>&1 | head -3
