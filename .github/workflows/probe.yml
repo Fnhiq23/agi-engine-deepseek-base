@@ -1,21 +1,14 @@
 name: Probe DeepSeek Base
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/probe.yml']
 jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Probe health + root
+      - name: Real inference test (non-stream)
         run: |
-          U="https://agi-engine-deepseek-base.gewu-quote.workers.dev"
-          echo "===== GET /health ====="
-          curl -sS -m 30 -i "$U/health" || echo "HEALTH_FAILED"
-          echo ""
-          echo "===== GET / ====="
-          curl -sS -m 30 -i "$U/" || echo "ROOT_FAILED"
-          echo ""
-          echo "===== DNS ====="
-          getent hosts agi-engine-deepseek-base.gewu-quote.workers.dev || echo "DNS_FAIL"
+          U="https://agi-engine-deepseek-base.gewu-quote.workers.dev/v1/chat/completions"
+          echo "===== POST /v1/chat/completions (non-stream) ====="
+          curl -sS -m 90 -i -X POST "$U" \
+            -H "Content-Type: application/json" \
+            -d '{"model":"@cf/deepseek-ai/deepseek-r1-distill-qwen-32b","messages":[{"role":"user","content":"只回复两个字：收到"}],"max_tokens":64}' || echo "INFER_FAILED"
