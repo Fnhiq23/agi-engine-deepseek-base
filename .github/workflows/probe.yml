@@ -1,0 +1,21 @@
+name: Probe DeepSeek Base
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/probe.yml']
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe health + root
+        run: |
+          U="https://agi-engine-deepseek-base.gewu-quote.workers.dev"
+          echo "===== GET /health ====="
+          curl -sS -m 30 -i "$U/health" || echo "HEALTH_FAILED"
+          echo ""
+          echo "===== GET / ====="
+          curl -sS -m 30 -i "$U/" || echo "ROOT_FAILED"
+          echo ""
+          echo "===== DNS ====="
+          getent hosts agi-engine-deepseek-base.gewu-quote.workers.dev || echo "DNS_FAIL"
