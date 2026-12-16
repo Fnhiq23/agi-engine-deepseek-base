@@ -41,8 +41,14 @@ export function installStubs(g) {
     location: g.window.location || { href: 'https://localhost/', search: '', protocol: 'https:' },
     requestAnimationFrame: (f) => (typeof setTimeout !== 'undefined' ? setTimeout(f, 0) : 0),
   });
-  g.location = g.location || g.window.location;
-  g.navigator = g.navigator || { userAgent: 'worker', language: 'zh-CN' };
+  if (typeof g.location === 'undefined') {
+    try { g.location = g.window.location; } catch (e) {}
+  }
+  // Node 22+ 的 globalThis.navigator 是 getter-only，直接赋值会抛 TypeError。
+  // 只在 navigator 不存在时注入；已存在（Node22/Worker 原生）则保留。
+  if (typeof g.navigator === 'undefined') {
+    try { g.navigator = { userAgent: 'worker', language: 'zh-CN' }; } catch (e) {}
+  }
   g.localStorage = { getItem: () => null, setItem: noop, removeItem: noop, clear: noop, key: () => null, length: 0 };
   g.sessionStorage = { getItem: () => null, setItem: noop, removeItem: noop, clear: noop };
   g.indexedDB = { open: () => ({ onsuccess: null, onerror: null, onupgradeneeded: null }) };

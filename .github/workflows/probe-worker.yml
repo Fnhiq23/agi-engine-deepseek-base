@@ -1,0 +1,46 @@
+name: Probe Worker Public Reachability
+
+# 目的：GitHub runner 网络干净，用于验证 Cloudflare Worker 公网端点是否真的可达。
+# 沙箱出口被 DNS 投毒/封锁，无法自证；此 workflow 在 GitHub 侧代发请求并回传结果。
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 */6 * * *'   # 每 6 小时巡检一次
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probe /api/v1/health
+        run: |
+          BASE=https://agi-engine-deepseek-base.gewu-quote.workers.dev
+          echo "=== HEALTH ==="
+          curl -sS --max-time 20 -w "\nHTTP_CODE=%{http_code} TIME=%{time_total}s\n" "$BASE/api/v1/health"
+
+      - name: Probe /api/v1/capabilities
+        run: |
+          BASE=https://agi-engine-deepseek-base.gewu-quote.workers.dev
+          echo "=== CAPABILITIES ==="
+          curl -sS --max-time 30 -w "\nHTTP_CODE=%{http_code} TIME=%{time_total}s\n" "$BASE/api/v1/capabilities" | head -c 2000
+          echo
+
+      - name: Probe /api/v1/call (CortexBrain.status)
+        run: |
+          BASE=https://agi-engine-deepseek-base.gewu-quote.workers.dev
+          echo "=== CALL ==="
+          curl -sS --max-time 30 -X POST "$BASE/api/v1/call" \
+            -H 'Content-Type: application/json' \
+            -d '{"obj":"CortexBrain","method":"status"}' \
+            -w "\nHTTP_CODE=%{http_code} TIME=%{time_total}s\n" | head -c 2000
+          echo
+
+      - name: Probe /api/v1/brain/run (six stages)
+        run: |
+          BASE=https://agi-engine-deepseek-base.gewu-quote.workers.dev
+          echo "=== BRAIN/RUN ==="
+          curl -sS --max-time 40 -X POST "$BASE/api/v1/brain/run" \
+            -H 'Content-Type: application/json' \
+            -d '{"q":"测试服务端认知链"}' \
+            -w "\nHTTP_CODE=%{http_code} TIME=%{time_total}s\n" | head -c 2500
+          echo
