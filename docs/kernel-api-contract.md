@@ -32,11 +32,27 @@
 | `chain/verify` | `{chain}` | `{ok,trace}` | 链路验证 |
 | `capabilities` | — | `{kernelVersion,modules:[{id,present}]}` | 内核模块清单 |
 | `health` | — | `{ok,service}` | 健康检查 |
+| `call` | `{obj, method, args:[]}` | 对象方法返回值 | **通用对象调用**（渐进剥壳基础设施）：调用白名单算法对象的方法 |
+| `call/batch` | `{calls:[{obj,method,args}]}` | `{results:[{ok,value/error}]}` | 批量调用，1–50 个，减少往返 |
+
+### `call` 通用调用（渐进剥壳）
+
+前端薄壳 Proxy 通过此端点调用后端任一算法对象方法，实现"前端只交互、算法在服务端"。
+
+- **白名单对象**（30+）：CortexBrain / ReasoningEngine / CognitionBase / HyperPool / TrustKernel / SurvivalGuard / NeuralEngine / CognitiveKernel / BrainBus / CapabilityLedger / InstinctLayer / BiomimeticBrainLayer / ResearchCorpus / ResearchAgent / CognitiveEvolution / KnowledgeFeed / KnowledgeVectorIndex / SelfTrainingLayer / TernaryCore / UniversalSemantics / UniversalRecognition / UnknownZone / CognitionPipeline / SkillMesh / ComputeHypergraph / ChainKernel / CompileKernel / GuardKernel / CostKernel / CapabilityAdapt 等。
+- **禁止**：非白名单对象（403）、危险方法 `persist/save/load/export/import/init/clear/delete/write/commit`（403）、非法方法名（403）、不存在的方法（404）。
+- **安全**：凭据字段顶层拒绝（400）、体积闸 200,000 字符、输出经 SurvivalGuard 脱敏。
+- 示例：
+  ```bash
+  curl -X POST "$BASE/api/v1/call" -H 'Content-Type: application/json' \
+    -d '{"obj":"CortexBrain","method":"status"}'
+  ```
 
 ## 错误码
 
-- 400：参数校验失败 / 凭据字段 / 空查询 / 超体积
-- 404：未知端点
+- 400：参数校验失败 / 凭据字段 / 空查询 / 超体积 / 批量数量越界
+- 403：对象不在白名单 / 危险方法 / 非法方法名
+- 404：未知端点 / 对象方法不存在
 - 500：内核异常（error 字段含信息）
 - 501：该算法模块尚未在内核就绪
 

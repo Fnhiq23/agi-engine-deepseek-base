@@ -61,6 +61,19 @@ function validateBody(route, body) {
   return null;
 }
 
+// 通用对象调用白名单（渐进剥壳基础设施：前端 Proxy 通过 call 端点调用任意算法对象方法）
+// 仅暴露无副作用的纯计算对象；含存储/持久化副作用的对象不开放，避免跨请求状态污染与信息回灌。
+const CALLABLE_OBJECTS = new Set([
+  'CortexBrain','CognitionBase','ReasoningEngine','ComputeHypergraph','TrustKernel','SurvivalGuard',
+  'CostKernel','GuardKernel','ChainKernel','CompileKernel','CapabilityAdapt','NeuralEngine',
+  'CognitiveKernel','BrainBus','CapabilityLedger','InstinctLayer','BiomimeticBrainLayer',
+  'ResearchCorpus','ResearchAgent','CognitiveEvolution','KnowledgeFeed','KnowledgeVectorIndex',
+  'SelfTrainingLayer','TernaryCore','UniversalSemantics','UniversalRecognition','UnknownZone',
+  'CognitionPipeline','TernaryCore','HyperPool','SkillMesh',
+]);
+// 危险方法：有副作用(持久化/存储/网络)或泄露内部状态，禁止远程调用
+const DANGEROUS_METHOD = /^(persist|save|load|restore|export|import|init|bootstrap|clear|delete|setItem|removeItem|write|commit)$/i;
+
 const ok = (data, boundary) => ({ ok: true, schema: 'agi-api/1', data: data ?? null, error: null, boundary: boundary || '本机交互 + 服务端确定性计算；非 AGI、非意识；结果可复算但非真理。' });
 const err = (msg) => ({ ok: false, schema: 'agi-api/1', data: null, error: String(msg), boundary: null });
 
@@ -120,6 +133,38 @@ export async function dispatch(route, body) {
         if (!k.ChainKernel || typeof k.ChainKernel.verify !== 'function') return { status: 501, payload: err('链路内核未就绪') };
         data = k.ChainKernel.verify(body.chain);
         break;
+      case 'call': {
+        // 通用对象方法调用：前端薄壳 Proxy 的基础设施
+        const objName = String(body.obj || '');
+        const method = String(body.method || '');
+        if (!CALLABLE_OBJECTS.has(objName)) return { status: 403, payload: err('对象不在可调用白名单：' + objName) };
+        if (!/^[A-Za-z_$][\w$]*$/.test(method) || DANGEROUS_METHOD.test(method)) return { status: 403, payload: err('方法被禁止：' + method) };
+        const target = k[objName];
+        if (!target || typeof target[method] !== 'function') return { status: 404, payload: err('对象方法不存在：' + objName + '.' + method) };
+        const args = Array.isArray(body.args) ? body.args : [];
+        data = await target[method].apply(target, args);
+        break;
+      }
+      case 'call/batch': {
+        // 批量调用：一次请求执行多个纯计算，减少往返（渐进剥壳时一个界面多处取值）
+        const calls = Array.isArray(body.calls) ? body.calls : [];
+        if (!calls.length || calls.length > 50) return { status: 400, payload: err('批量调用数量须在 1-50') };
+        const results = [];
+        for (const c of calls) {
+          const objName = String(c.obj || ''), method = String(c.method || '');
+          if (!CALLABLE_OBJECTS.has(objName) || !/^[A-Za-z_$][\w$]*$/.test(method) || DANGEROUS_METHOD.test(method)) {
+            results.push({ ok: false, error: '禁止的调用：' + objName + '.' + method }); continue;
+          }
+          const target = k[objName];
+          if (!target || typeof target[method] !== 'function') { results.push({ ok: false, error: '方法不存在' }); continue; }
+          try {
+            const args = Array.isArray(c.args) ? c.args : [];
+            results.push({ ok: true, value: await target[method].apply(target, args) });
+          } catch (ce) { results.push({ ok: false, error: ce && ce.message ? ce.message : String(ce) }); }
+        }
+        data = { results };
+        break;
+      }
       default:
         return { status: 404, payload: err('未知端点') };
     }
