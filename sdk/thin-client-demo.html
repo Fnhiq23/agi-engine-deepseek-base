@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AGI Engine · 薄客户端样板（阶段 1）</title>
+<!--
+  薄客户端样板：本页不含任何核心算法，只做 DOM 交互 + 调用算法后端 API + 展示结果。
+  这是前端剥壳的目标形态证明（宪法 v4.0 内外有别）。
+  生产环境的完整薄壳将基于 app.html 改造；本页用于验证契约与交互模式。
+-->
+<style>
+  body{font-family:system-ui,-apple-system,sans-serif;max-width:760px;margin:40px auto;padding:0 16px;color:#222;line-height:1.6}
+  h1{font-size:20px} .card{border:1px solid #ddd;border-radius:10px;padding:16px;margin:16px 0}
+  textarea,input{width:100%;box-sizing:border-box;padding:10px;font-size:14px;border:1px solid #ccc;border-radius:6px}
+  button{padding:9px 16px;background:#2b7;border:0;border-radius:6px;color:#fff;cursor:pointer;margin-top:8px}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;padding:12px;border-radius:6px;font-size:13px}
+  .boundary{font-size:11px;color:#888;border-top:1px dashed #ddd;margin-top:10px;padding-top:8px}
+  .err{color:#c33}
+  code{background:#eef;padding:1px 4px;border-radius:3px}
+</style>
+</head>
+<body>
+  <h1>AGI Engine · 薄客户端样板</h1>
+  <p style="font-size:13px;color:#666">前端零核心算法 · 交互展示层 · 调用服务端算法 API（阶段 1 验证页）</p>
+
+  <div class="card">
+    <label><b>大脑编排（CortexBrain.run）</b></label>
+    <textarea id="q" rows="2" placeholder="输入一个问题，例如：知识检索与推理测试">知识检索与推理测试</textarea><br>
+    <button id="runBtn">调用 brain/run</button>
+    <pre id="out">结果将显示在这里…</pre>
+    <div class="boundary" id="boundary"></div>
+  </div>
+
+  <div class="card">
+    <label><b>能力清单</b></b></label>
+    <button id="capBtn">调用 capabilities</button>
+    <pre id="capOut">—</pre>
+  </div>
+
+  <p style="font-size:12px;color:#888">
+    后端地址：<code id="base">默认（同源或 SDK 内置）</code>。
+    部署后可在控制台调用 <code>AGIKernel.setBase('https://你的worker域名')</code> 覆盖。
+  </p>
+
+  <script src="./agi-kernel-client.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    $('base').textContent = '默认（同源 /api/v1 或 SDK 内置地址）';
+
+    $('runBtn').onclick = async () => {
+      const btn = $('runBtn'); btn.disabled = true; $('out').textContent = '计算中（服务端算法）…';
+      const r = await AGIKernel.brainRun($('q').value, { budget: 3000 });
+      btn.disabled = false;
+      if (!r.ok) { $('out').innerHTML = '<span class="err">错误：' + (r.error||'未知') + '</span>'; return; }
+      const d = r.data || {};
+      $('out').textContent =
+        '计数：' + d.count + ' ｜ 字符：' + d.chars + '\n' +
+        '阶段：' + ((d.trace && d.trace.stages) || []).join(' → ') + '\n\n' +
+        (d.text || '（无文本输出）');
+      $('boundary').textContent = '诚实边界：' + (r.boundary || '');
+    };
+
+    $('capBtn').onclick = async () => {
+      $('capOut').textContent = '加载中…';
+      const r = await AGIKernel.capabilities();
+      if (!r.ok) { $('capOut').textContent = '错误：' + r.error; return; }
+      const mods = (r.data && r.data.modules) || [];
+      $('capOut').textContent = '内核版本：' + (r.data && r.data.kernelVersion) +
+        '\n就绪模块（' + mods.filter(m=>m.present).length + '/' + mods.length + '）：\n' +
+        mods.map(m => (m.present?'✓ ':'✗ ') + m.id).join('\n');
+    };
+  </script>
+</body>
+</html>

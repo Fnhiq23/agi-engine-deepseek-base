@@ -83,6 +83,34 @@ export default {
     }
     if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
 
+    // ===== 算法后端 API（宪法 v4.0：核心资产在服务端，前端只做交互展示）=====
+    // 路径：/api/v1/<route>。Key 永不离开浏览器——契约层拒绝凭据字段。
+    if (url.pathname.startsWith('/api/v1/')) {
+      const route = url.pathname.slice('/api/v1/'.length);
+      try {
+        if (route === 'health') {
+          return json({ ok: true, service: 'agi-kernel-api', schema: 'agi-api/1' });
+        }
+        if (route === 'capabilities') {
+          const { capabilities } = await import('./kernel/api.mjs');
+          // 惰性初始化以报告模块就绪状态
+          const { getKernel } = await import('./kernel/api.mjs');
+          try { await getKernel(); } catch (e) {}
+          return json(capabilities(), 200, { 'X-Powered-By': 'agi-kernel-api' });
+        }
+        let body = {};
+        try { body = await request.json(); }
+        catch (e) { return json({ ok:false, schema:'agi-api/1', data:null, error:'Invalid JSON body', boundary:null }, 400); }
+        const { dispatch } = await import('./kernel/api.mjs');
+        const result = await dispatch(route, body);
+        return json(result.payload, result.status, { 'X-Powered-By': 'agi-kernel-api' });
+      } catch (e) {
+        return json({ ok:false, schema:'agi-api/1', data:null,
+          error:'kernel init failed: ' + (e && e.message ? e.message : String(e)), boundary:null }, 500);
+      }
+    }
+    // ===== 模型代理（Key 由前端直连场景使用；此处为免费兜底通道）=====
+
     // 可选调用鉴权（默认关闭，避免公开白嫖额度时可开启）
     if (env.ACCESS_KEY) {
       const provided = request.headers.get('X-API-Key') || '';
