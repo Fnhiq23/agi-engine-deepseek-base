@@ -18,7 +18,17 @@ jobs:
           echo "=== HEALTH ==="
           curl -sS --max-time 20 -w "\nHTTP_CODE=%{http_code} TIME=%{time_total}s\n" "$BASE/api/v1/health"
 
-      - name: Probe /api/v1/capabilities
+      - name: Probe /api/v1/meta (backend v2 + observability headers)
+        run: |
+          BASE=https://agi-engine-deepseek-base.gewu-quote.workers.dev
+          echo "=== META (with response headers) ==="
+          curl -sS --max-time 30 -D - -o /tmp/meta_body.json -w "HTTP_CODE=%{http_code} TIME=%{time_total}s\n" "$BASE/api/v1/meta" | grep -iE "^(HTTP/|x-request-id|x-response-time-ms|server-timing|HTTP_CODE)" || true
+          echo "--- body ---"
+          cat /tmp/meta_body.json | head -c 2000
+          echo
+          grep -q 'backend-v2' /tmp/meta_body.json && echo "META_BUILD_OK" || { echo "META_BUILD_MISSING"; exit 1; }
+
+      - name: Probe /api/v1/capabilities (enhanced metadata)
         run: |
           BASE=https://agi-engine-deepseek-base.gewu-quote.workers.dev
           echo "=== CAPABILITIES ==="

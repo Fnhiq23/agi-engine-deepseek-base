@@ -179,5 +179,22 @@ export async function dispatch(route, body) {
 export function capabilities() {
   const names = ['CortexBrain','CognitionBase','ReasoningEngine','HyperPool','TrustKernel','SurvivalGuard',
     'CompileKernel','ChainKernel','CostKernel','GuardKernel','SkillMesh','ComputeHypergraph','CapabilityAdapt'];
-  return { kernelVersion: 'v1', modules: names.map(n => ({ id: n, present: !!(K && K[n]) })) };
+  const modules = names.map(n => ({ id: n, present: !!(K && K[n]) }));
+  // 能力增强：补全规模/版本/就绪态，供监控与前端能力探测；均为元数据，不泄露内部算法细节。
+  let methodCount = 0;
+  if (K) {
+    for (const objName of CALLABLE_OBJECTS) {
+      const t = K[objName];
+      if (t) methodCount += Object.getOwnPropertyNames(t).filter(n => typeof t[n] === 'function').length;
+    }
+  }
+  return {
+    kernelVersion: 'v1',
+    apiVersion: 'agi-api/1',
+    build: 'backend-v2-2026-12-16',
+    ready: !!K,
+    objectCount: CALLABLE_OBJECTS.size,
+    callableMethodCount: methodCount,
+    modules,
+  };
 }
