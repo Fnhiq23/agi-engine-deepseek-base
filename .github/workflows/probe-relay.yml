@@ -64,3 +64,23 @@ jobs:
           curl -sS --max-time 20 "https://agi-engine-deepseek-base.gewu-quote.workers.dev/api/v1/health" \
             -w "\nHTTP_CODE=%{http_code} TIME=%{time_total}s\n" | head -c 1500
           echo
+
+      - name: Probe BASE DIRECT chat (bypass relay) — OVH + Workers AI
+        run: |
+          echo "=== BASE DIRECT /v1/chat/completions (no model hint) ==="
+          curl -sS --max-time 45 -X POST "https://agi-engine-deepseek-base.gewu-quote.workers.dev/v1/chat/completions" \
+            -H 'Content-Type: application/json' \
+            -H 'Origin: https://fnhiq23.github.io' \
+            -d '{"messages":[{"role":"user","content":"只回复OK两个字母"}],"max_tokens":32,"stream":false}' \
+            -w "\nHTTP_CODE=%{http_code} TIME=%{time_total}s\n" | head -c 3000
+          echo
+
+      - name: Probe BASE DIRECT chat with Workers AI model
+        run: |
+          echo "=== BASE DIRECT /v1/chat/completions model=@cf/...llama ==="
+          curl -sS --max-time 45 -X POST "https://agi-engine-deepseek-base.gewu-quote.workers.dev/v1/chat/completions" \
+            -H 'Content-Type: application/json' \
+            -H 'Origin: https://fnhiq23.github.io' \
+            -d '{"model":"@cf/meta/llama-3.3-70b-instruct-fp8-fast","messages":[{"role":"user","content":"只回复OK两个字母"}],"max_tokens":32,"stream":false}' \
+            -w "\nHTTP_CODE=%{http_code} TIME=%{time_total}s\n" | head -c 3000
+          echo
