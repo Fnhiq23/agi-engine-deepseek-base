@@ -81,12 +81,15 @@ export default {
         note: 'OpenAI-compatible. Primary = real DeepSeek; auto-fallback to CF workers AI on rate limit.',
       });
     }
-    if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
-
     // ===== 算法后端 API（宪法 v4.0：核心资产在服务端，前端只做交互展示）=====
     // 路径：/api/v1/<route>。Key 永不离开浏览器——契约层拒绝凭据字段。
     if (url.pathname.startsWith('/api/v1/')) {
       const route = url.pathname.slice('/api/v1/'.length);
+      // health/capabilities 为只读探针，允许 GET；其余需 body 的端点才要求 POST。
+      const readOnly = route === 'health' || route === 'capabilities';
+      if (request.method !== 'POST' && !(readOnly && request.method === 'GET')) {
+        return json({ error: 'Method not allowed' }, 405);
+      }
       try {
         if (route === 'health') {
           return json({ ok: true, service: 'agi-kernel-api', schema: 'agi-api/1' });
@@ -110,6 +113,7 @@ export default {
       }
     }
     // ===== 模型代理（Key 由前端直连场景使用；此处为免费兜底通道）=====
+    if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
 
     // 可选调用鉴权（默认关闭，避免公开白嫖额度时可开启）
     if (env.ACCESS_KEY) {

@@ -7,18 +7,20 @@
  *   响应统一 { ok, schema, data, error, boundary }；
  *   输出经 SurvivalGuard 脱敏（防内部代号回灌，宪法 v4.0 A6/I9）。
  */
-import { installStubs } from './browser-stubs.mjs';
+// 引导模块必须先执行：安装 DOM 桩（ESM 静态 import 按顺序求值，保证 core 顶层代码安全）。
+import './bootstrap.mjs';
+import * as coreModule from './core.module.mjs';
 
-let K = null; // 内核单例
+let K = null; // 内核单例（静态 import 的命名空间对象）
 let initErr = null;
 
 export async function getKernel() {
   if (K) return K;
   if (initErr) throw initErr;
   try {
-    installStubs(globalThis);
-    // 动态 import：内核为 ESM，导出了 77 个顶层对象
-    K = await import('./core.module.mjs');
+    // 静态 import 已把内核打进 Worker bundle，无需运行时动态解析路径
+    // （动态 import('./core.module.mjs') 在 Cloudflare 打包后会被解析到 /bundle/ 而失败）。
+    K = coreModule;
     return K;
   } catch (e) {
     initErr = e;
