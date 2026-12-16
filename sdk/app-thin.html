@@ -48,7 +48,7 @@
 <main>
   <div class="card">
     <div class="kv" id="statusLine"><span class="dot off"></span> <b>离线样板</b> · 未连接算法后端</div>
-    <div class="kv" style="margin-top:6px">用 <code>AGIKernel.setBase('&lt;后端地址&gt;')</code> 指向已部署的 Worker。本样板默认连本地 <code>http://localhost:8787</code>。</div>
+    <div class="kv" style="margin-top:6px">默认连接已部署的 Cloudflare Worker；本地联调用 <code>?base=http://localhost:8787</code> 覆盖，或用 <code>AGIKernel.setBase()</code> 指定。</div>
   </div>
 
   <div class="card">
@@ -78,9 +78,12 @@
 (function(){
   'use strict';
   const $ = id => document.getElementById(id);
-  // 默认连本地后端；部署后改这里或用控制台 setBase
-  AGIKernel.setBase('http://localhost:8787');
-  $('base').textContent = 'localhost:8787';
+  // 默认连已部署的公网 Worker；本地联调用 ?base= 覆盖（E2E 用）
+  var PUBLIC_BASE = 'https://agi-engine-deepseek-base.gewu-quote.workers.dev';
+  var qbase = new URLSearchParams(location.search).get('base');
+  var activeBase = qbase || PUBLIC_BASE;
+  AGIKernel.setBase(activeBase);
+  $('base').textContent = activeBase.replace(/^https?:\/\//,'');
 
   function setOnline(on, text){
     $('dot').className = 'dot' + (on ? '' : ' off');

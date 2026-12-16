@@ -8,7 +8,7 @@ import asyncio, os
 from playwright.async_api import async_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PAGE = "file://" + os.path.join(ROOT, "sdk", "app-thin.html")
+PAGE = "file://" + os.path.join(ROOT, "sdk", "app-thin.html") + "?base=http://localhost:8787"
 res = []
 def chk(name, cond, detail=""):
     ok = bool(cond); res.append(ok)

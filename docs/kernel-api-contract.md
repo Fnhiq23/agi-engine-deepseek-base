@@ -1,7 +1,8 @@
 # AGI Kernel API 契约 v1（算法后端）
 
 > 宪法 v4.0 内外有别的接口层：前端只做交互展示，核心算法在服务端。
-> 域名：部署后的 Cloudflare Worker（默认 SDK 内置地址，可 `AGIKernel.setBase()` 覆盖）。
+> 生产域名：`https://agi-engine-deepseek-base.gewu-quote.workers.dev`（已部署，2026-12-16）。
+> 本地联调：`http://localhost:8787`（`node kernel/serve-local.mjs`）。前端用 `AGIKernel.setBase()` 指向对应地址。
 > 完整架构见 `agi-engine-landing/internal/docs/BACKEND-ARCHITECTURE-2026-12-16.md`。
 
 ## 通用
