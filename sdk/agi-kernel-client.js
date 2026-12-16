@@ -13,7 +13,10 @@
  */
 (function (root) {
   'use strict';
-  const DEFAULT_BASE = 'https://agi-engine-deepseek-base.fly.dev'; // 部署后替换；或同源 /api/v1
+  // 默认跟随同源（前端与 Worker 同域部署时无需配置）。
+  // 前后端分离部署时，必须在页面里调用 AGIKernel.setBase('https://<你的worker域名>')。
+  // 注意：不要用占位域名——未部署时任何硬编码地址都会静默失败。
+  const DEFAULT_BASE = null;
   let base = null;
 
   function setBase(url) { base = url || null; }
