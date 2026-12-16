@@ -11,3 +11,7 @@ __pycache__/
 # 宪法 v4.0 A6：核心算法内核不下发到公开仓库（本地生成，用于 Worker 部署打包）
 kernel/core.generated.js
 kernel/core.module.mjs
+
+# wrangler 本地缓存/状态（可能含请求头等运行时信息，不进公开仓库）
+.wrangler/
+
