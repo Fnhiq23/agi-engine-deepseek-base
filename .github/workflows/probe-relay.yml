@@ -1,0 +1,66 @@
+name: Probe RELAY Worker (chat path) — clean network
+
+# 目的：真机"已接入节点"绿灯但对话全部超时，怀疑真正承载对话的中转 Worker
+# agi-relay.gewu-quote.workers.dev/v1/chat 不可达或上游失效。现有 probe-worker.yml
+# 只探 base Worker，从不探 relay，故此探针补上。GitHub runner 网络干净，可自证。
+on:
+  workflow_dispatch:
+
+jobs:
+  probe-relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: DNS resolve
+        run: |
+          echo "=== getent ==="
+          getent hosts agi-relay.gewu-quote.workers.dev || echo "DNS_FAIL"
+          getent hosts agi-engine-deepseek-base.gewu-quote.workers.dev || echo "DNS_FAIL_BASE"
+
+      - name: Probe relay POST /v1/chat (channel=base)
+        run: |
+          echo "=== RELAY /v1/chat base ==="
+          curl -sS --max-time 45 -X POST "https://agi-relay.gewu-quote.workers.dev/v1/chat" \
+            -H 'Content-Type: application/json' \
+            -H 'Origin: https://fnhiq23.github.io' \
+            -H 'X-Relay-Channel: base' \
+            -d '{"messages":[{"role":"user","content":"只回复OK两个字母"}],"max_tokens":32,"stream":false}' \
+            -w "\nHTTP_CODE=%{http_code} TIME=%{time_total}s\n" | head -c 3000
+          echo
+
+      - name: Probe relay POST /v1/chat (channel=ovh)
+        run: |
+          echo "=== RELAY /v1/chat ovh ==="
+          curl -sS --max-time 45 -X POST "https://agi-relay.gewu-quote.workers.dev/v1/chat" \
+            -H 'Content-Type: application/json' \
+            -H 'Origin: https://fnhiq23.github.io' \
+            -H 'X-Relay-Channel: ovh' \
+            -d '{"messages":[{"role":"user","content":"只回复OK两个字母"}],"max_tokens":32,"stream":false}' \
+            -w "\nHTTP_CODE=%{http_code} TIME=%{time_total}s\n" | head -c 3000
+          echo
+
+      - name: Probe relay POST wrong origin (expect 403 fail-closed)
+        run: |
+          echo "=== RELAY wrong origin (should be 403) ==="
+          curl -sS --max-time 20 -X POST "https://agi-relay.gewu-quote.workers.dev/v1/chat" \
+            -H 'Content-Type: application/json' \
+            -H 'Origin: https://evil.example' \
+            -H 'X-Relay-Channel: base' \
+            -d '{"messages":[{"role":"user","content":"hi"}],"stream":false}' \
+            -w "\nHTTP_CODE=%{http_code} TIME=%{time_total}s\n" | head -c 500
+          echo
+
+      - name: Probe relay GET (expect 405)
+        run: |
+          echo "=== RELAY GET / (should be 405 method not allowed) ==="
+          curl -sS --max-time 20 "https://agi-relay.gewu-quote.workers.dev/" \
+            -H 'Origin: https://fnhiq23.github.io' \
+            -w "\nHTTP_CODE=%{http_code} TIME=%{time_total}s\n" | head -c 500
+          echo
+
+      - name: Probe base Worker health (control)
+        run: |
+          echo "=== BASE /api/v1/health (control) ==="
+          curl -sS --max-time 20 "https://agi-engine-deepseek-base.gewu-quote.workers.dev/api/v1/health" \
+            -w "\nHTTP_CODE=%{http_code} TIME=%{time_total}s\n" | head -c 1500
+          echo
