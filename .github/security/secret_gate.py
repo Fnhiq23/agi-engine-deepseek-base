@@ -173,7 +173,8 @@ def scan_tree(root, secrets, patterns_only):
 
 
 def git_out(args):
-    return subprocess.run(["git"] + args, capture_output=True, text=True).stdout
+    return subprocess.run(["git"] + args, capture_output=True, text=True,
+                          errors="replace").stdout
 
 
 def scan_staged(secrets, patterns_only):
@@ -183,7 +184,8 @@ def scan_staged(secrets, patterns_only):
         if n.endswith(SKIP_EXT) or n.startswith(".secrets/"):
             out.append(Finding("BLOCK", "secrets-dir-committed", n, 0, "禁止提交 .secrets"))
             continue
-        blob = subprocess.run(["git", "show", ":" + n], capture_output=True, text=True)
+        blob = subprocess.run(["git", "show", ":" + n], capture_output=True, text=True,
+                          errors="replace")
         if blob.returncode != 0:
             continue
         out += scan_text(n, blob.stdout, secrets, patterns_only)
